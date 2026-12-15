@@ -15,26 +15,63 @@ $("pickPhoto").addEventListener("click",choosePhoto);
 videoInput.addEventListener("change",function(){const f=this.files&&this.files[0];if(f)processVideo(f);this.value=""});
 photoInput.addEventListener("change",function(){const f=this.files&&this.files[0];if(f)processPhoto(f);this.value=""});
 
+async function withTimeout(promise,ms,label){
+ let timer;
+ try{return await Promise.race([promise,new Promise((_,reject)=>{timer=setTimeout(()=>reject(new Error(label+" melewati batas waktu "+Math.round(ms/1000)+" detik.")),ms)})])}
+ finally{clearTimeout(timer)}
+}
+async function importFrom(url,label){
+ status("Memuat komponen "+label+"...");
+ return withTimeout(import(url),45000,"Memuat "+label);
+}
+async function importPackage(path,label){
+ const urls=[
+  "https://cdn.jsdelivr.net/npm/"+path,
+  "https://esm.sh/"+path
+ ];
+ let last;
+ for(const url of urls){try{return await importFrom(url,label)}catch(e){last=e}}
+ throw new Error("Tidak dapat memuat "+label+" dari CDN. Periksa koneksi atau coba jaringan lain. Detail: "+(last?.message||"gagal"));
+}
+async function fetchBlobWithFallback(paths,mime,label,timeoutMs){
+ let last;
+ for(const url of paths){
+  try{
+   status("Mengunduh "+label+" dari "+new URL(url).hostname+"...");
+   const response=await withTimeout(fetch(url,{cache:"force-cache",mode:"cors"}),timeoutMs,"Unduhan "+label);
+   if(!response.ok)throw new Error("HTTP "+response.status);
+   const blob=await withTimeout(response.blob(),timeoutMs,"Membaca "+label);
+   if(!blob.size)throw new Error("File kosong");
+   return URL.createObjectURL(new Blob([blob],{type:mime}));
+  }catch(e){last=e;}
+ }
+ throw new Error("Gagal mengunduh "+label+" dari semua CDN. Periksa internet, VPN, atau pemblokir konten. Detail: "+(last?.message||"gagal"));
+}
 async function loadFFmpeg(){
  if(ffmpeg)return ffmpeg;
- status("Mengunduh mesin video FFmpeg. Proses pertama memerlukan internet...");
- // Import FFmpeg only when video processing is requested. UI, photo tools and galaxy
- // remain functional even if the CDN cannot be reached.
- const [{FFmpeg},{fetchFile,toBlobURL}]=await Promise.all([
-  import("https://cdn.jsdelivr.net/npm/@ffmpeg/ffmpeg@0.12.10/dist/esm/index.js"),
-  import("https://cdn.jsdelivr.net/npm/@ffmpeg/util@0.12.1/dist/esm/index.js")
- ]);
- ffmpeg=new FFmpeg();
+ status("Memulai pemuatan mesin video. Unduhan pertama sekitar 31 MB...");
+ const ffmpegModule=await importPackage("@ffmpeg/ffmpeg@0.12.10/dist/esm/index.js","library FFmpeg");
+ const utilModule=await importPackage("@ffmpeg/util@0.12.1/dist/esm/index.js","utilitas FFmpeg");
+ ffmpeg=new ffmpegModule.FFmpeg();
  ffmpeg.on("progress",({progress:p})=>{if(Number.isFinite(p))progress(Math.min(96,Math.max(2,p*96)),"Sedang mengolah video di perangkat...")});
- const base="https://cdn.jsdelivr.net/npm/@ffmpeg/core@0.12.6/dist/umd";
- const ffmpegPackage="https://cdn.jsdelivr.net/npm/@ffmpeg/ffmpeg@0.12.10/dist/esm";
- // IMPORTANT: turn the FFmpeg class worker into a Blob URL. This avoids
- // the browser blocking a Worker loaded directly from the jsDelivr origin.
- const classWorkerURL=await toBlobURL(ffmpegPackage+"/worker.js","text/javascript");
- const coreURL=await toBlobURL(base+"/ffmpeg-core.js","text/javascript");
- const wasmURL=await toBlobURL(base+"/ffmpeg-core.wasm","application/wasm");
- await ffmpeg.load({classWorkerURL,coreURL,wasmURL});
- ffmpeg.__fetchFile=fetchFile;
+ const ffmpegBase="https://cdn.jsdelivr.net/npm/@ffmpeg/ffmpeg@0.12.10/dist/esm";
+ const workerURL=await fetchBlobWithFallback([
+  ffmpegBase+"/worker.js",
+  "https://unpkg.com/@ffmpeg/ffmpeg@0.12.10/dist/esm/worker.js"
+ ],"text/javascript","worker FFmpeg",60000);
+ const coreBase="https://cdn.jsdelivr.net/npm/@ffmpeg/core@0.12.6/dist/umd";
+ const coreURL=await fetchBlobWithFallback([
+  coreBase+"/ffmpeg-core.js",
+  "https://unpkg.com/@ffmpeg/core@0.12.6/dist/umd/ffmpeg-core.js"
+ ],"text/javascript","inti FFmpeg",60000);
+ const wasmURL=await fetchBlobWithFallback([
+  coreBase+"/ffmpeg-core.wasm",
+  "https://unpkg.com/@ffmpeg/core@0.12.6/dist/umd/ffmpeg-core.wasm"
+ ],"application/wasm","mesin WebAssembly FFmpeg (sekitar 31 MB)",180000);
+ status("Mengaktifkan mesin video FFmpeg...");
+ await withTimeout(ffmpeg.load({classWorkerURL:workerURL,coreURL,wasmURL}),120000,"Inisialisasi mesin FFmpeg");
+ ffmpeg.__fetchFile=utilModule.fetchFile;
+ status("Mesin video siap. Memulai pemrosesan...");
  return ffmpeg;
 }
 async function processVideo(file){
@@ -51,7 +88,7 @@ async function processVideo(file){
   if(code!==0)throw new Error("FFmpeg tidak berhasil mengolah file ini. Coba video yang lebih kecil atau MP4.");
   const data=await engine.readFile(outputName);
   finish(new Blob([data],{type:"video/mp4"}),outputName);
- }catch(err){progress(0,"Gagal: "+(err&&err.message?err.message:"mesin video tidak dapat dimuat."));toast("Video gagal diproses. Pastikan halaman dibuka melalui HTTPS dan internet aktif.");}
+ }catch(err){progress(0,"Gagal: "+(err&&err.message?err.message:"mesin video tidak dapat dimuat."));toast(err&&err.message?err.message:"Video gagal diproses.");}
  finally{if(ffmpeg){try{if(inputName)await ffmpeg.deleteFile(inputName)}catch(e){}try{if(outputName)await ffmpeg.deleteFile(outputName)}catch(e){}}busy=false}
 }
 async function processPhoto(file){
