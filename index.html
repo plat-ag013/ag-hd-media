@@ -1,0 +1,76 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#071329">
+<title>AG HD MEDIA</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<canvas id="galaxy" aria-hidden="true"></canvas>
+<div class="app">
+<header class="header">
+  <div class="brand-mark">AG</div>
+  <div class="brand-copy"><strong>AG <span>HD MEDIA</span></strong><small>MEDIA ENHANCEMENT STUDIO</small></div>
+  <div class="online"><i></i> DEVICE MODE</div>
+</header>
+<main>
+  <section class="intro">
+    <div class="eyebrow"><span></span> STUDIO MEDIA DIGITAL</div>
+    <h1>Jadikan media<br><em>lebih istimewa.</em></h1>
+    <p>Kompres dan siapkan foto atau video langsung dari perangkat. Tanpa mengunggah file ke server.</p>
+  </section>
+
+  <section class="control glass">
+    <div class="control-copy"><b>Galaxy background</b><small>Atur animasi sesuai kemampuan HP</small></div>
+    <label class="toggle"><input id="galaxyToggle" type="checkbox" checked><span></span></label>
+  </section>
+
+  <section class="section-title"><span>PILIH FITUR</span><small>PEMROSESAN DI PERANGKAT</small></section>
+  <section class="feature-grid">
+    <button class="feature feature-video" id="pickVideo" type="button">
+      <span class="feature-icon">▶</span>
+      <span class="feature-name">Kompres Video</span>
+      <span class="feature-desc">Full HD 1080p · target 60 FPS</span>
+      <span class="feature-desc">Maks. 599 MB · durasi hasil 90 detik</span>
+      <span class="feature-cta">PILIH VIDEO <b>↗</b></span>
+    </button>
+    <button class="feature feature-photo" id="pickPhoto" type="button">
+      <span class="feature-icon">▧</span>
+      <span class="feature-name">Kompres Foto</span>
+      <span class="feature-desc">Resolusi hingga 4K</span>
+      <span class="feature-desc">Maks. 100 MB · JPEG kualitas tinggi</span>
+      <span class="feature-cta">PILIH FOTO <b>↗</b></span>
+    </button>
+  </section>
+  <input id="videoInput" type="file" accept="video/*" hidden>
+  <input id="photoInput" type="file" accept="image/*" hidden>
+
+  <section class="process glass" id="processPanel" hidden>
+    <div class="process-top"><div><b id="processTitle">Menyiapkan media</b><small id="fileName">Mohon tunggu...</small></div><strong id="percent">0%</strong></div>
+    <div class="progress"><span id="progressBar"></span></div>
+    <p id="status" role="status" aria-live="polite">Menunggu file...</p>
+    <div class="result-actions" id="resultActions" hidden>
+      <a id="downloadBtn" class="download" href="#" download>Unduh hasil</a>
+      <button id="shareBtn" class="share" type="button">Bagikan</button>
+    </div>
+  </section>
+
+  <section class="info glass">
+    <div class="info-heading"><span class="info-icon">✦</span><b>Bagaimana cara kerjanya?</b></div>
+    <div class="flow">
+      <div><i>01</i><span>Pilih media</span></div><b>›</b>
+      <div><i>02</i><span>Proses di HP</span></div><b>›</b>
+      <div><i>03</i><span>Simpan & bagikan</span></div>
+    </div>
+    <p>Video diproses dengan FFmpeg WebAssembly. Foto diproses menggunakan Canvas browser. Proses video pertama kali memerlukan internet untuk memuat mesin FFmpeg.</p>
+    <p class="notice">Perhatian: pemrosesan video besar membutuhkan RAM dan ruang kosong yang cukup. Tidak semua HP mampu memproses file hingga 599 MB. Target 60 FPS tidak dapat menambah detail gerakan yang tidak ada pada video sumber. WhatsApp tetap dapat mengompres media saat diunggah ke Status.</p>
+  </section>
+</main>
+<footer>2026 © AG HD MEDIA</footer>
+</div>
+<div class="toast" id="toast" role="status"></div>
+<script src="app.js" defer></script>
+</body>
+</html>
