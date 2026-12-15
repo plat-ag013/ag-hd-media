@@ -2,7 +2,7 @@
 "use strict";
 const $=id=>document.getElementById(id);
 const videoInput=$("videoInput"),photoInput=$("photoInput");
-let busy=false,resultFile=null,resultUrl=null,ffmpeg=null;
+let busy=false,resultFile=null,resultUrl=null,ffmpeg=null,ffmpegWorkerBlobURL=null;
 function toast(message){const el=$("toast");el.textContent=message;el.classList.add("show");clearTimeout(toast.timer);toast.timer=setTimeout(()=>el.classList.remove("show"),3500)}
 function status(message){$("status").textContent=message}
 function progress(value,message){$("percent").textContent=Math.round(value)+"%";$("progressBar").style.width=Math.max(0,Math.min(100,value))+"%";if(message)status(message)}
@@ -49,27 +49,57 @@ async function fetchBlobWithFallback(paths,mime,label,timeoutMs){
 }
 async function loadFFmpeg(){
  if(ffmpeg)return ffmpeg;
- status("Memulai pemuatan mesin video. Unduhan pertama sekitar 31 MB...");
+ status("Memuat library FFmpeg...");
  const ffmpegModule=await importPackage("@ffmpeg/ffmpeg@0.12.10/dist/esm/index.js","library FFmpeg");
  const utilModule=await importPackage("@ffmpeg/util@0.12.1/dist/esm/index.js","utilitas FFmpeg");
  ffmpeg=new ffmpegModule.FFmpeg();
- ffmpeg.on("progress",({progress:p})=>{if(Number.isFinite(p))progress(Math.min(96,Math.max(2,p*96)),"Sedang mengolah video di perangkat...")});
+ ffmpeg.on("progress",({progress:p})=>{
+  if(Number.isFinite(p))progress(Math.min(96,Math.max(2,p*96)),"Sedang mengolah video di perangkat...");
+ });
  const ffmpegBase="https://cdn.jsdelivr.net/npm/@ffmpeg/ffmpeg@0.12.10/dist/esm";
- const workerURL=await fetchBlobWithFallback([
+ const workerSourceURLs=[
   ffmpegBase+"/worker.js",
   "https://unpkg.com/@ffmpeg/ffmpeg@0.12.10/dist/esm/worker.js"
- ],"text/javascript","worker FFmpeg",60000);
- const coreBase="https://cdn.jsdelivr.net/npm/@ffmpeg/core@0.12.6/dist/umd";
+ ];
+ let workerText=null,lastWorkerError=null;
+ for(const url of workerSourceURLs){
+  try{
+   status("Mengunduh komponen Worker...");
+   const response=await withTimeout(fetch(url,{mode:"cors",cache:"force-cache"}),60000,"Unduhan Worker");
+   if(!response.ok)throw new Error("HTTP "+response.status);
+   workerText=await response.text();
+   if(!workerText||workerText.length<1000)throw new Error("Isi Worker tidak lengkap");
+   break;
+  }catch(e){lastWorkerError=e;}
+ }
+ if(!workerText)throw new Error("Tidak dapat mengunduh Worker FFmpeg. "+(lastWorkerError?.message||"Periksa koneksi internet."));
+ // worker.js adalah ES module dan mempunyai import relatif. Setelah menjadi Blob URL,
+ // import relatif tidak lagi menunjuk ke folder CDN; ubah menjadi URL absolut.
+ const esmBase="https://cdn.jsdelivr.net/npm/@ffmpeg/ffmpeg@0.12.10/dist/esm/";
+ workerText=workerText
+  .replace(/(["'])\.\/const\.js\1/g,'"'+esmBase+'const.js"')
+  .replace(/(["'])\.\/errors\.js\1/g,'"'+esmBase+'errors.js"');
+ if(/from\s*["']\.\/(?:const|errors)\.js["']/.test(workerText)){
+  throw new Error("Worker FFmpeg masih memiliki import relatif yang tidak dapat diperbaiki.");
+ }
+ const workerURL=URL.createObjectURL(new Blob([workerText],{type:"text/javascript"}));
+ ffmpegWorkerBlobURL=workerURL;
+ const coreBase="https://cdn.jsdelivr.net/npm/@ffmpeg/core@0.12.6/dist/esm";
  const coreURL=await fetchBlobWithFallback([
   coreBase+"/ffmpeg-core.js",
-  "https://unpkg.com/@ffmpeg/core@0.12.6/dist/umd/ffmpeg-core.js"
- ],"text/javascript","inti FFmpeg",60000);
+  "https://unpkg.com/@ffmpeg/core@0.12.6/dist/esm/ffmpeg-core.js"
+ ],"text/javascript","inti FFmpeg ESM",90000);
  const wasmURL=await fetchBlobWithFallback([
   coreBase+"/ffmpeg-core.wasm",
-  "https://unpkg.com/@ffmpeg/core@0.12.6/dist/umd/ffmpeg-core.wasm"
- ],"application/wasm","mesin WebAssembly FFmpeg (sekitar 31 MB)",180000);
- status("Mengaktifkan mesin video FFmpeg...");
- await withTimeout(ffmpeg.load({classWorkerURL:workerURL,coreURL,wasmURL}),120000,"Inisialisasi mesin FFmpeg");
+  "https://unpkg.com/@ffmpeg/core@0.12.6/dist/esm/ffmpeg-core.wasm"
+ ],"application/wasm","mesin WebAssembly FFmpeg",240000);
+ try{
+  status("Mengaktifkan FFmpeg ESM di Worker...");
+  await withTimeout(ffmpeg.load({classWorkerURL:workerURL,coreURL,wasmURL}),180000,"Inisialisasi FFmpeg");
+ }catch(e){
+  URL.revokeObjectURL(workerURL);ffmpegWorkerBlobURL=null;
+  throw new Error("Worker/inti FFmpeg gagal diaktifkan: "+(e?.message||e));
+ }
  ffmpeg.__fetchFile=utilModule.fetchFile;
  status("Mesin video siap. Memulai pemrosesan...");
  return ffmpeg;
@@ -126,6 +156,8 @@ $("shareBtn").addEventListener("click",async function(){
   else toast("Fitur berbagi file tidak didukung. Unduh hasil lalu bagikan dari Galeri.");
  }catch(err){if(err.name!=="AbortError")toast("Tidak dapat membuka menu berbagi. Silakan unduh hasilnya.")}
 });
+
+window.addEventListener("beforeunload",()=>{if(ffmpegWorkerBlobURL)URL.revokeObjectURL(ffmpegWorkerBlobURL);});
 
 // Galaxy particles: independent from FFmpeg/CDN and controlled by the toggle.
 const canvas=$("galaxy"),ctx=canvas.getContext("2d"),toggle=$("galaxyToggle");
