@@ -114,7 +114,7 @@ async function processVideo(file){
   status("Memuat file ke memori browser. File besar membutuhkan RAM besar...");
   await engine.writeFile(inputName,await engine.__fetchFile(file));
   status("Mengonversi video ke 1080p, target 60 FPS, maksimal 90 detik...");
-  const code=await engine.exec(["-i",inputName,"-t","90","-vf","scale=1920:1080:force_original_aspect_ratio=decrease:flags=lanczos,pad=1920:1080:(ow-iw)/2:(oh-ih)/2,fps=60,format=yuv420p","-c:v","libx264","-preset","ultrafast","-crf","20","-c:a","aac","-b:a","160k","-movflags","+faststart",outputName]);
+  const code=await engine.exec(["-i",inputName,"-t","90","-vf","scale=1920:1080:force_original_aspect_ratio=decrease:flags=fast_bilinear,pad=1920:1080:(ow-iw)/2:(oh-ih)/2,fps=60,format=yuv420p","-c:v","libx264","-preset","ultrafast","-crf","20","-c:a","aac","-b:a","160k","-movflags","+faststart",outputName]);
   if(code!==0)throw new Error("FFmpeg tidak berhasil mengolah file ini. Coba video yang lebih kecil atau MP4.");
   const data=await engine.readFile(outputName);
   finish(new Blob([data],{type:"video/mp4"}),outputName);
