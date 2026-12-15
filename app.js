@@ -27,7 +27,13 @@ async function loadFFmpeg(){
  ffmpeg=new FFmpeg();
  ffmpeg.on("progress",({progress:p})=>{if(Number.isFinite(p))progress(Math.min(96,Math.max(2,p*96)),"Sedang mengolah video di perangkat...")});
  const base="https://cdn.jsdelivr.net/npm/@ffmpeg/core@0.12.6/dist/umd";
- await ffmpeg.load({coreURL:await toBlobURL(base+"/ffmpeg-core.js","text/javascript"),wasmURL:await toBlobURL(base+"/ffmpeg-core.wasm","application/wasm")});
+ const ffmpegPackage="https://cdn.jsdelivr.net/npm/@ffmpeg/ffmpeg@0.12.10/dist/esm";
+ // IMPORTANT: turn the FFmpeg class worker into a Blob URL. This avoids
+ // the browser blocking a Worker loaded directly from the jsDelivr origin.
+ const classWorkerURL=await toBlobURL(ffmpegPackage+"/worker.js","text/javascript");
+ const coreURL=await toBlobURL(base+"/ffmpeg-core.js","text/javascript");
+ const wasmURL=await toBlobURL(base+"/ffmpeg-core.wasm","application/wasm");
+ await ffmpeg.load({classWorkerURL,coreURL,wasmURL});
  ffmpeg.__fetchFile=fetchFile;
  return ffmpeg;
 }
